@@ -15,7 +15,6 @@
 #include "DataFormats/Math/interface/Point3D.h"
 #include "DataFormats/EgammaReco/interface/BasicClusterFwd.h"
 #include "DataFormats/CaloRecHit/interface/CaloClusterHostCollection.h"
-#include "DataFormats/DetId/interface/DetId.h"
 #include "DataFormats/HGCalReco/interface/HGCalSoARecHitsExtraHostCollection.h"
 #include "DataFormats/HGCalReco/interface/HGCalSoARecHitsHostCollection.h"
 
@@ -31,10 +30,20 @@ public:
       : getTokenSoAClusters_(consumes(config.getParameter<edm::InputTag>("src"))),
         getTokenSoACells_(consumes(config.getParameter<edm::InputTag>("hgcalRecHitsSoA"))),
         getTokenSoARecHitsExtra_(consumes(config.getParameter<edm::InputTag>("hgcalRecHitsLayerClustersSoA"))),
+        detector_(config.getParameter<std::string>("detector")),
         timeClname_(config.getParameter<std::string>("timeClname")) {
 #if DEBUG_CLUSTERS_ALPAKA
     moduleLabel_ = config.getParameter<std::string>("@module_label");
 #endif
+    if (detector_ == "HFNose") {
+      algoId_ = reco::CaloCluster::hfnose;
+    } else if (detector_ == "EE") {
+      algoId_ = reco::CaloCluster::hgcal_em;
+    } else if (detector_ == "BH") {
+      algoId_ = reco::CaloCluster::hgcal_scintillator;
+    } else {  //for FH
+      algoId_ = reco::CaloCluster::hgcal_had;
+    }
 
     produces<std::vector<float>>("InitialLayerClustersMask");
     produces<std::vector<reco::BasicCluster>>();
@@ -54,7 +63,7 @@ public:
 
     auto const deviceView = deviceData.view();
 
-    std::unique_ptr<std::vector<reco::BasicCluster>> clusters = std::make_unique<std::vector<reco::BasicCluster>>();
+    std::unique_ptr<std::vector<reco::BasicCluster>> clusters(new std::vector<reco::BasicCluster>);
     clusters->reserve(deviceData->metadata().size()[0u]);
 
     for (auto i = 0; i < deviceData->metadata().size()[0u]; ++i) {
@@ -65,8 +74,8 @@ public:
           math::XYZPoint(deviceView.position()[i].x(), deviceView.position()[i].y(), deviceView.position()[i].z()),
           reco::CaloID::DET_HGCAL_ENDCAP,
           std::move(thisCluster),
-          deviceView.indexes()[i].algoID());
-      clusters->back().setSeed(DetId(deviceView.indexes()[i].seedID()));
+          algoId_);
+      clusters->back().setSeed(deviceView.indexes()[i].seedID());
     }
 
     // Populate hits and fractions. This involves two SoAs: the original RecHits
@@ -120,6 +129,9 @@ public:
     desc.add<edm::InputTag>("hgcalRecHitsLayerClustersSoA", edm::InputTag("hltHgcalSoARecHitsLayerClustersProducer"));
     desc.add<edm::InputTag>("hgcalRecHitsSoA", edm::InputTag("hltHgcalSoARecHitsProducer"));
     desc.add<std::string>("timeClname", "timeLayerCluster");
+    desc.ifValue(edm::ParameterDescription<std::string>(
+                     "detector", "EE", true, edm::Comment("the HGCAL component used to create clusters.")),
+                 edm::allowedValues<std::string>("EE", "FH", "BH", "HFNose"));
     descriptions.addWithDefaultLabel(desc);
   }
 
@@ -127,6 +139,7 @@ private:
   edm::EDGetTokenT<reco::CaloClusterHostCollection> const getTokenSoAClusters_;
   edm::EDGetTokenT<HGCalSoARecHitsHostCollection> const getTokenSoACells_;
   edm::EDGetTokenT<HGCalSoARecHitsExtraHostCollection> const getTokenSoARecHitsExtra_;
+  std::string detector_;
   std::string timeClname_;
 #if DEBUG_CLUSTERS_ALPAKA
   std::string moduleLabel_;

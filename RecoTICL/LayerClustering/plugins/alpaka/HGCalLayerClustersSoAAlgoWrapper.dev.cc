@@ -20,20 +20,18 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
 
   namespace {
 
-    struct TransversePosition {
-      float x;
-      float y;
-    };
-
-    // The transverse position of a scintillator rechit, from its (eta, phi) in (dim1, dim2) and its z
-    ALPAKA_FN_ACC ALPAKA_FN_INLINE TransversePosition etaPhiZToXY(const float eta, const float phi, const float z) {
+    // Scintillator (BH) rechits store (eta, phi) in (dim1, dim2). Recover the
+    // cartesian transverse position from them and the cell z.
+    ALPAKA_FN_ACC ALPAKA_FN_INLINE void etaPhiZToXY(
+        const float eta, const float phi, const float z, float& x, float& y) {
       const float r = z / std::sinh(eta);
-      return {r * std::cos(phi), r * std::sin(phi)};
+      x = r * std::cos(phi);
+      y = r * std::sin(phi);
     }
 
     // The most energetic rechit of a layer cluster is found with one atomicMax on this key. The bits of a non-negative
-    // float, read as an integer, are ordered as its value is. For equal energies, ~hit makes the lowest rechit index
-    // win. The energy must not be negative.
+    // float, read as an integer, are ordered as it's value is. For equal energies, ~hit makes the
+    // lowest rechit index win. This assumes energy is always positive
     ALPAKA_FN_ACC ALPAKA_FN_INLINE uint64_t energyKey(const float energy, const uint32_t hit) {
       return (static_cast<uint64_t>(std::bit_cast<uint32_t>(energy)) << 32) | ~hit;
     }
@@ -42,7 +40,7 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
 
     // Rechits without a time have a negative time error, and scintillator layer clusters have no time
     ALPAKA_FN_ACC ALPAKA_FN_INLINE bool hasTime(const bool isScintillator, const float timeError) {
-      return not(isScintillator or timeError <= 0.f);
+      return not(isScintillator or timeError < 0.f);
     }
 
     // The time of a layer cluster and its error, in ns
@@ -194,9 +192,11 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
 
           if (isScintillator) {
             const float energy = recHits[i].energy();
-            const TransversePosition xy = etaPhiZToXY(recHits[i].dim1(), recHits[i].dim2(), recHits[i].dim3());
-            alpaka::atomicAdd(acc, &layerClusters.position()[c].x(), xy.x * energy);
-            alpaka::atomicAdd(acc, &layerClusters.position()[c].y(), xy.y * energy);
+            float x;
+            float y;
+            etaPhiZToXY(recHits[i].dim1(), recHits[i].dim2(), recHits[i].dim3(), x, y);
+            alpaka::atomicAdd(acc, &layerClusters.position()[c].x(), x * energy);
+            alpaka::atomicAdd(acc, &layerClusters.position()[c].y(), y * energy);
             alpaka::atomicAdd(acc, &positionWeightSum[c], energy);
             continue;
           }
@@ -221,7 +221,6 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
     // Also sets the columns not computed yet to the defaults of reco::CaloCluster.
     struct KernelLayerClusterPositionAndTime {
       ALPAKA_FN_ACC void operator()(const Acc1D& acc,
-                                    ::reco::CaloCluster::AlgoId algoId,
                                     bool isScintillator,
                                     uint32_t nHitsTime,
                                     HGCalSoARecHitsDeviceCollection::ConstView recHits,
@@ -239,10 +238,11 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
             position.x() *= invWeightSum;
             position.y() *= invWeightSum;
           } else if (isScintillator) {
-            const TransversePosition xy =
-                etaPhiZToXY(recHits[maxHit].dim1(), recHits[maxHit].dim2(), recHits[maxHit].dim3());
-            position.x() = xy.x;
-            position.y() = xy.y;
+            float x;
+            float y;
+            etaPhiZToXY(recHits[maxHit].dim1(), recHits[maxHit].dim2(), recHits[maxHit].dim3(), x, y);
+            position.x() = x;
+            position.y() = y;
           } else {
             position.x() = recHits[maxHit].dim1();
             position.y() = recHits[maxHit].dim2();
@@ -258,7 +258,7 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
 
           layerClusters.energy()[c].correctedEnergy() = -1.f;
           layerClusters.energy()[c].correctedEnergyUncertainty() = -1.f;
-          layerClusters.indexes()[c].algoID() = algoId;
+          layerClusters.indexes()[c].algoID() = ::reco::CaloCluster::undefined;
           layerClusters.indexes()[c].flags() = 0;
         }
       }
@@ -268,7 +268,6 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
 
   void HGCalLayerClustersSoAAlgoWrapper::run(Queue& queue,
                                              uint32_t nLayerClusters,
-                                             ::reco::CaloCluster::AlgoId algoId,
                                              float thresholdW0,
                                              float positionDeltaRho2,
                                              bool isScintillator,
@@ -289,6 +288,10 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
     alpaka::memset(queue, cells, 0x0);
     auto energy = make_device_view<float>(queue, layerClusters.energy().energy());
     alpaka::memset(queue, energy, 0x0);
+    // reco::CaloID has a virtual destructor, so it cannot be constructed on the device: zero it instead, which gives
+    // the detectors() of a default CaloID
+    auto caloID = make_device_view<::reco::CaloID>(queue, layerClusters.indexes().caloID());
+    alpaka::memset(queue, caloID, 0x0);
     // per layer cluster: the sum of the position weights, and the key of the most energetic rechit (0 is below any
     // rechit)
     auto positionWeightSum = make_device_buffer<float[]>(queue, nLayerClusters);
@@ -320,7 +323,7 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
                         maxEnergyKey.data(),
                         timedHits.data());
     // inclusive scan of the counts, so timedOffsets[c + 1] is where the segment of layer cluster c ends
-    iterativePrefixScan<Acc1D>(queue, timedHits.data(), timedOffsets.data() + 1, nLayerClusters);
+    iterativePrefixScan<Acc1D>(timedHits.data(), timedOffsets.data() + 1, nLayerClusters, queue);
     alpaka::exec<Acc1D>(queue,
                         workDivRecHits,
                         KernelLayerClusterPositionSums{},
@@ -339,7 +342,6 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
     alpaka::exec<Acc1D>(queue,
                         workDivLayerClusters,
                         KernelLayerClusterPositionAndTime{},
-                        algoId,
                         isScintillator,
                         nHitsTime,
                         recHits,

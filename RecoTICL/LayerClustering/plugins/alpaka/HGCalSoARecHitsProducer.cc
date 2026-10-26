@@ -36,7 +36,7 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
           nonAgedNoises_(config.getParameter<std::vector<float>>("noises")),
           dEdXweights_(config.getParameter<std::vector<float>>("dEdXweights")),
           thicknessCorrection_(config.getParameter<std::vector<float>>("thicknessCorrection")),
-          noiseMip_(config.getParameter<edm::ParameterSet>("noiseMip").getParameter<double>("noise_MIP")),
+          noiseMip_(config.getParameter<double>("noiseMip")),
           sciThicknessCorrection_(config.getParameter<double>("sciThicknessCorrection")),
           ticlGeomToken_(consumesCollector().esConsumes<TICLGeomHost, CaloGeometryRecord>(edm::ESInputTag("", ""))),
           hits_token_(consumes<HGCRecHitCollection>(config.getParameter<edm::InputTag>("recHits"))),
@@ -99,22 +99,21 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
         const DetId detid = hgrh.detid();
         const GlobalPoint position(rhtools_.getPosition(detid));
         auto entryInSoA = cellsView[layerCursor[placement.layer]++];
-        // the scintillator rechits cluster in (eta, phi), with phi in [0, 2 pi), the silicon ones in (x, y)
-        if (isScintillator_) {
+        if (detector_ == "BH") {
           entryInSoA.dim1() = position.eta();
           float phi = position.phi();
           if (phi < 0.f) {
             phi += 2.f * static_cast<float>(M_PI);
           }
           entryInSoA.dim2() = phi;
-        } else {
+        }  // else, isSilicon == true and eta phi values will not be used
+        else {
           entryInSoA.dim1() = position.x();
           entryInSoA.dim2() = position.y();
         }
         entryInSoA.dim3() = position.z();
         entryInSoA.energy() = hgrh.energy();
-        // the energy in MIP is not computed here: the column holds the energy in GeV
-        entryInSoA.mipEnergy() = hgrh.energy();
+        entryInSoA.mipEnergy() = hgrh.energy();  // TODO: CHANGE TO MIP
         entryInSoA.sigmaNoise() = v_sigmaNoise_.at(placement.layerOnSide).at(placement.thicknessIndex);
         entryInSoA.layer() = placement.layer;
         entryInSoA.recHitIndex() = i;
@@ -145,17 +144,7 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
       desc.add<std::vector<float>>("thicknessCorrection");
       desc.add<std::vector<float>>("noises");
       desc.add<std::vector<float>>("dEdXweights");
-      // the scintillator noise, as the noise PSet of the HGCAL scintillator digitizer: only noise_MIP is read
-      edm::ParameterSetDescription descNoiseMip;
-      descNoiseMip.add<bool>("scaleByDose", false);
-      descNoiseMip.add<unsigned int>("scaleByDoseAlgo", 0);
-      descNoiseMip.add<double>("scaleByDoseFactor", 1.);
-      descNoiseMip.add<std::string>("doseMap", "");
-      descNoiseMip.add<std::string>("sipmMap", "");
-      descNoiseMip.add<double>("referenceIdark", -1.);
-      descNoiseMip.add<double>("referenceXtalk", -1.);
-      descNoiseMip.add<double>("noise_MIP", 1. / 100.);
-      desc.add<edm::ParameterSetDescription>("noiseMip", descNoiseMip);
+      desc.add<double>("noiseMip", 0.2);
       desc.add<double>("sciThicknessCorrection", 1.0);
       desc.add<float>("ecut", 3.);
       descriptions.addWithDefaultLabel(desc);
@@ -233,6 +222,11 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
                              (fcPerMip_[ithick] * thicknessCorrection_[ithick]);
           thresholds_[ilayer - 1][ithick] = sigmaNoise * ecut_;
           v_sigmaNoise_[ilayer - 1][ithick] = sigmaNoise;
+        }
+        if (!isNose_) {
+          float scintillators_sigmaNoise = 0.001f * noiseMip_ * dEdXweights_[ilayer] / sciThicknessCorrection_;
+          thresholds_[ilayer - 1][maxNumberOfThickIndices_] = ecut_ * scintillators_sigmaNoise;
+          v_sigmaNoise_[ilayer - 1][maxNumberOfThickIndices_] = scintillators_sigmaNoise;
         }
         if (!isNose_) {
           float scintillators_sigmaNoise = 0.001f * noiseMip_ * dEdXweights_[ilayer] / sciThicknessCorrection_;
