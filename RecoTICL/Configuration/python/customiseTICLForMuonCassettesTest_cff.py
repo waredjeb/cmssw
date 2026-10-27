@@ -2,6 +2,33 @@ import FWCore.ParameterSet.Config as cms
 
 from RecoTICL.SeedingRegions.ticlSeedingRegionProducer_cfi import ticlSeedingRegionProducer
 from RecoTICL.LayerClustering.ticlLayerTileProducer_cfi import ticlLayerTileProducer
+from RecoTICL.PatternRecognition.trackstersProducer_cfi import trackstersProducer
+from RecoTICL.Configuration.MIPStep_cff import ticlTrackstersMIP, filteredLayerClustersMIP
+
+
+from RecoTICL.ClusterFilters.filteredLayerClustersProducer_cfi import filteredLayerClustersProducer
+from RecoTICL.LayerClustering.hgcalLayerClusters_cff import hgcalLayerClustersEE
+from RecoLocalCalo.HGCalRecProducers.hgcalMergeLayerClusters_cfi import hgcalMergeLayerClusters
+from RecoTracker.IterativeTracking.iterativeTk_cff import trackdnn_source
+from RecoLocalCalo.HGCalRecProducers.recHitMapProducer_cfi import recHitMapProducer
+from RecoTICL.LayerClustering.ticlLayerTileProducer_cfi import ticlLayerTileProducer
+
+from RecoTICL.ParticleFlow.pfTICLProducer_cfi import pfTICLProducer as _pfTICLProducer
+
+from RecoTICL.LayerClustering.ticlLayerTileProducer_cfi import ticlLayerTileProducer
+
+from RecoTICL.Linking.tracksterLinksProducer_cfi import tracksterLinksProducer as _tracksterLinksProducer
+from RecoTICL.Interpretation.ticlCandidateProducer_cfi import ticlCandidateProducer as _ticlCandidateProducer
+from RecoHGCal.Configuration.RecoHGCal_EventContent_cff import customiseForTICLv5EventContent
+from RecoTICL.Configuration.iterativeTICL_cff import ticlIterLabels
+from RecoTICL.PatternRecognition.mergedTrackstersProducer_cfi import mergedTrackstersProducer as _mergedTrackstersProducer
+from SimCalorimetry.HGCalAssociatorProducers.TSToSimTSAssociation_cfi import allTrackstersToSimTrackstersAssociationsByLCs  as _allTrackstersToSimTrackstersAssociationsByLCs
+from SimCalorimetry.HGCalAssociatorProducers.TSToSimTSAssociationByHits_cfi import allTrackstersToSimTrackstersAssociationsByHits  as _allTrackstersToSimTrackstersAssociationsByHits
+
+from SimCalorimetry.HGCalAssociatorProducers.SimClusterToCaloParticleAssociation_cfi import SimClusterToCaloParticleAssociation
+from Validation.HGCalValidation.HGCalValidator_cff import hgcalValidator
+from RecoLocalCalo.HGCalRecProducers.HGCalUncalibRecHit_cfi import HGCalUncalibRecHit
+from SimCalorimetry.TICLSimProducers.SimTracksters_cff import ticlSimTracksters, ticlSimTrackstersTask
 from RecoTICL.Configuration.MIPStep_cff import ticlTrackstersMIP, filteredLayerClustersMIP
 from RecoTICL.LayerClustering.hgcalLayerClusters_cff import (hgcalSoARecHitsEE, hgcalCLUEsteringEE,
                                                           hgcalSoALayerClustersEE, hgcalMergeLayerClusters)

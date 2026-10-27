@@ -63,7 +63,7 @@ public:
 
     auto const deviceView = deviceData.view();
 
-    std::unique_ptr<std::vector<reco::BasicCluster>> clusters(new std::vector<reco::BasicCluster>);
+    std::unique_ptr<std::vector<reco::BasicCluster>> clusters = std::make_unique<std::vector<reco::BasicCluster>>();
     clusters->reserve(deviceData->metadata().size()[0u]);
 
     for (auto i = 0; i < deviceData->metadata().size()[0u]; ++i) {
@@ -119,8 +119,16 @@ public:
     filler.fill();
     iEvent.put(std::move(timeCl), timeClname_);
 
-    // the mask of the layer clusters, all usable
-    iEvent.put(std::make_unique<std::vector<float>>(clusterHandle->size(), 1.f), "InitialLayerClustersMask");
+    // The layerClusterMask for the HGCAL detector is created at a later
+    // stage, when the layer clusters from the different components of HGCAL
+    // are merged together into a unique collection. For the case of HFNose,
+    // since there is no further merging step needed, we create the
+    // layerClustersMask directly here.
+    if (detector_ == "HFNose") {
+      std::unique_ptr<std::vector<float>> layerClustersMask = std::make_unique<std::vector<float>>();
+      layerClustersMask->resize(clusterHandle->size(), 1.0);
+      iEvent.put(std::move(layerClustersMask), "InitialLayerClustersMask");
+    }
   }
 
   static void fillDescriptions(edm::ConfigurationDescriptions& descriptions) {
