@@ -1,4 +1,3 @@
-#include <cassert>
 #include <cstdint>
 #include <numeric>
 #include <string>
@@ -82,7 +81,13 @@ public:
       for (int32_t i = 0; i < clustering.metadata().size(); ++i) {
         const int32_t c = clustering[i].clusterIndex();
         if (c >= 0) {
-          assert(offsets[k] + c < offsets[k + 1]);
+          // the second loop below indexes the same layer clusters, so this check covers it too
+          if (offsets[k] + static_cast<uint32_t>(c) >= offsets[k + 1]) {
+            throw cms::Exception("LogicError")
+                << "HGCalMergedLayerClustersFromSoAProducer: rechit " << i << " of component " << k
+                << " belongs to layer cluster " << c << ", but the component has only " << offsets[k + 1] - offsets[k]
+                << " layer clusters.";
+          }
           ++hitOffsets[offsets[k] + c + 1];
         }
       }
@@ -119,7 +124,7 @@ public:
                               reco::CaloID::DET_HGCAL_ENDCAP,
                               clusterHits,
                               view.indexes()[i].algoID(),
-                              view.indexes()[i].seedID());
+                              DetId(view.indexes()[i].seedID()));
         times.emplace_back(view.timing()[i].time(), view.timing()[i].timeError());
       }
     }

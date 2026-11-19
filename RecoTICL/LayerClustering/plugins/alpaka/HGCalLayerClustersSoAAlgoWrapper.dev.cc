@@ -42,7 +42,7 @@ namespace ALPAKA_ACCELERATOR_NAMESPACE {
 
     // Rechits without a time have a negative time error, and scintillator layer clusters have no time
     ALPAKA_FN_ACC ALPAKA_FN_INLINE bool hasTime(const bool isScintillator, const float timeError) {
-      return not(isScintillator or timeError < 0.f);
+      return not(isScintillator or timeError <= 0.f);
     }
 
     // The time of a layer cluster and its error, in ns

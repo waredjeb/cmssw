@@ -1,14 +1,14 @@
 import FWCore.ParameterSet.Config as cms
 
 # The HGCAL components, in the order of the merged layer clusters: EE, HSci, HSi
-_hgcal_components = ["", "HSci", "HSi"]
+from HLTrigger.Configuration.HLT_75e33.modules.hltMergeLayerClusters_cfi import hgcal_components
 
 # The legacy layer clusters of the HGCAL components, converted from their SoA layer clusters into one merged
 # collection in one step
 hltMergeLayerClustersL1Seeded = cms.EDProducer("HGCalMergedLayerClustersFromSoAProducer",
-    layerClustersSoA = cms.VInputTag(*["hltHgcalSoALayerClustersProducer" + x + "L1Seeded" for x in _hgcal_components]),
-    hgcalRecHitsSoA = cms.VInputTag(*["hltHgcalSoARecHitsProducer" + x + "L1Seeded" for x in _hgcal_components]),
-    hgcalRecHitsLayerClustersSoA = cms.VInputTag(*["hltHgcalSoARecHitsLayerClustersProducer" + x + "L1Seeded" for x in _hgcal_components]),
+    layerClustersSoA = cms.VInputTag(*["hltHgcalSoALayerClustersProducer" + x + "L1Seeded" for x in hgcal_components]),
+    hgcalRecHitsSoA = cms.VInputTag(*["hltHgcalSoARecHitsProducer" + x + "L1Seeded" for x in hgcal_components]),
+    hgcalRecHitsLayerClustersSoA = cms.VInputTag(*["hltHgcalSoARecHitsLayerClustersProducer" + x + "L1Seeded" for x in hgcal_components]),
     extraLayerClusters = cms.VInputTag(),
     extraTimeLayerClusters = cms.VInputTag(),
     timeClname = cms.string("timeLayerCluster")

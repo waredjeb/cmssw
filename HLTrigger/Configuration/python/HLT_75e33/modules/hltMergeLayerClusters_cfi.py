@@ -1,7 +1,7 @@
 import FWCore.ParameterSet.Config as cms
 
 # The HGCAL components, in the order of the merged layer clusters: EE, HSci, HSi
-_hgcal_components = ["", "HSci", "HSi"]
+hgcal_components = ["", "HSci", "HSi"]
 
 barrel_layerClusters = [
     "hltBarrelLayerClustersEB",
@@ -12,18 +12,18 @@ barrel_time_layerClusters = [x + ":timeLayerCluster" for x in barrel_layerCluste
 # The legacy layer clusters of the HGCAL components, converted from their SoA layer clusters into one merged
 # collection in one step
 hltMergeLayerClusters = cms.EDProducer("HGCalMergedLayerClustersFromSoAProducer",
-    layerClustersSoA = cms.VInputTag(*["hltHgcalSoALayerClustersProducer" + x for x in _hgcal_components]),
-    hgcalRecHitsSoA = cms.VInputTag(*["hltHgcalSoARecHitsProducer" + x for x in _hgcal_components]),
-    hgcalRecHitsLayerClustersSoA = cms.VInputTag(*["hltHgcalSoARecHitsLayerClustersProducer" + x for x in _hgcal_components]),
+    layerClustersSoA = cms.VInputTag(*["hltHgcalSoALayerClustersProducer" + x for x in hgcal_components]),
+    hgcalRecHitsSoA = cms.VInputTag(*["hltHgcalSoARecHitsProducer" + x for x in hgcal_components]),
+    hgcalRecHitsLayerClustersSoA = cms.VInputTag(*["hltHgcalSoARecHitsLayerClustersProducer" + x for x in hgcal_components]),
     extraLayerClusters = cms.VInputTag(),
     extraTimeLayerClusters = cms.VInputTag(),
     timeClname = cms.string("timeLayerCluster")
 )
 
 hltMergeLayerClustersSerialSync = cms.EDProducer("HGCalMergedLayerClustersFromSoAProducer",
-    layerClustersSoA = cms.VInputTag(*["hltHgcalSoALayerClustersProducer" + x + "SerialSync" for x in _hgcal_components]),
-    hgcalRecHitsSoA = cms.VInputTag(*["hltHgcalSoARecHitsProducer" + x + "SerialSync" for x in _hgcal_components]),
-    hgcalRecHitsLayerClustersSoA = cms.VInputTag(*["hltHgcalSoARecHitsLayerClustersProducer" + x + "SerialSync" for x in _hgcal_components]),
+    layerClustersSoA = cms.VInputTag(*["hltHgcalSoALayerClustersProducer" + x + "SerialSync" for x in hgcal_components]),
+    hgcalRecHitsSoA = cms.VInputTag(*["hltHgcalSoARecHitsProducer" + x + "SerialSync" for x in hgcal_components]),
+    hgcalRecHitsLayerClustersSoA = cms.VInputTag(*["hltHgcalSoARecHitsLayerClustersProducer" + x + "SerialSync" for x in hgcal_components]),
     extraLayerClusters = cms.VInputTag(),
     extraTimeLayerClusters = cms.VInputTag(),
     timeClname = cms.string("timeLayerCluster")

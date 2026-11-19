@@ -155,6 +155,57 @@ HLTHeterogeneousHGCalRecoL1SeededSequence = cms.Sequence(
     + hltHgcalSoALayerClustersProducerHSciL1Seeded
 )
 
+HLTHeterogeneousEgammaRecoSequence = cms.Sequence(
+    hltL1TEGammaHGCFilteredCollectionProducer
+    + hltHgcalDigisL1Seeded
+    + hltHGCalUncalibRecHitL1Seeded
+    + hltHGCalRecHitL1Seeded
+    + hltRechitInRegionsHGCAL
+    + hltMergeLayerClustersL1Seeded
+    + hltTiclLayerTileProducerL1Seeded
+    + hltTiclSeedingL1
+    + hltFilteredLayerClustersCLUE3DHighL1Seeded
+    + hltTiclTrackstersCLUE3DHighL1Seeded
+    + hltTiclTracksterLinksSuperclusteringDNNL1Seeded
+    + hltTiclEGammaSuperClusterProducerL1Seeded
+
+    + hltEcalDigis
+    + hltL1TEGammaFilteredCollectionProducer
+    + hltEcalBarrelDigisInRegions
+    + hltBunchSpacingProducer
+    + hltEcalUncalibRecHitL1Seeded
+    + hltEcalDetIdToBeRecovered
+    + hltEcalRecHitL1Seeded
+    + hltRechitInRegionsECAL
+    + hltParticleFlowRecHitECALL1Seeded
+    + hltParticleFlowClusterECALUncorrectedL1Seeded
+    + hltParticleFlowClusterECALL1Seeded
+    + hltParticleFlowSuperClusterECALL1Seeded
+    + hltEgammaCandidatesL1Seeded
+
+    + hltHcalDigis
+    + hltHbhereco
+    + hltEcalMultiFitUncalibRecHit
+    + hltEcalRecHit
+    + hltFixedGridRhoFastjetAllCaloForEGamma
+    + hltEgammaHoverEL1Seeded
+    + hltEgammaSuperClustersToPixelMatchL1Seeded
+
+    + hltPixelLayerTriplets
+    + hltEleSeedsTrackingRegionsL1Seeded
+    + hltElePixelHitDoubletsForTripletsL1Seeded
+    + hltElePixelHitTripletsL1Seeded
+    + hltElePixelSeedsTripletsL1Seeded
+
+    + hltElePixelHitTripletsClusterRemoverL1Seeded
+    + hltPixelLayerPairsL1Seeded
+    + hltElePixelHitDoubletsL1Seeded
+    + hltElePixelSeedsDoubletsL1Seeded
+    + hltElePixelSeedsCombinedL1Seeded
+
+    + hltEgammaElectronPixelSeedsPortable
+)
+
 DST_HeterogeneousReco = cms.Path(
     HLTBeginSequence
     + hltL1GTAcceptFilter
@@ -163,5 +214,6 @@ DST_HeterogeneousReco = cms.Path(
     + HLTLSTSequence
     + HLTHeterogeneousHGCalRecoSequence
     + HLTHeterogeneousHGCalRecoL1SeededSequence
+    + HLTHeterogeneousEgammaRecoSequence
     + HLTEndSequence
 )
