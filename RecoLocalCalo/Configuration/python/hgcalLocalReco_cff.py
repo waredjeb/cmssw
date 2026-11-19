@@ -27,6 +27,7 @@ from RecoTICL.LayerClustering.hgcalLayerClusters_cff import (
 hgcalLocalRecoTask = cms.Task( HGCalUncalibRecHit,
                                        HGCalRecHit,
                                        recHitMapProducer,
+                                       hgcalLayerClustersAlpakaTask,
                                        hgcalMergeLayerClusters,
                                        particleFlowRecHitHGC,
                                        particleFlowClusterHGCal,
@@ -39,8 +40,5 @@ _hfnose_hgcalLocalRecoTask.add(hgcalLayerClustersHFNoseAlpakaTask, hgcalLayerClu
 from Configuration.Eras.Modifier_phase2_hfnose_cff import phase2_hfnose
 phase2_hfnose.toReplaceWith(
     hgcalLocalRecoTask, _hfnose_hgcalLocalRecoTask )
-
-hgcalLocalRecoTask.add(hgcalLayerClustersAlpakaTask)
-_hfnose_hgcalLocalRecoTask.add(hgcalLayerClustersHFNoseAlpakaTask)
 
 hgcalLocalRecoSequence = cms.Sequence(hgcalLocalRecoTask)

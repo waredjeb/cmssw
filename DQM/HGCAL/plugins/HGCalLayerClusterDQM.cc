@@ -100,19 +100,11 @@ void HGCalLayerClusterDQM::analyze(const edm::Event& iEvent, const edm::EventSet
     return;
   const auto& rechits_view = rechits->const_view();
   int32_t nhits = rechits_view.metadata().size();
-  // the rechit of the seed of each layer cluster with more than one hit, found by its DetId
-  std::unordered_map<uint32_t, int32_t> rechitOfSeed;
-  rechitOfSeed.reserve(nLCs);
-  for (int32_t i = 0; i < nLCs; ++i) {
-    if (LCs_view.position()[i].cells() > 1) {
-      rechitOfSeed.emplace(LCs_view.indexes()[i].seedID(), -1);
-    }
-  }
+  // the rechit of each DetId, to find the seed of each layer cluster
+  std::unordered_map<uint32_t, int32_t> rechitOfDetId;
+  rechitOfDetId.reserve(nhits);
   for (int32_t i = 0; i < nhits; ++i) {
-    const auto seed = rechitOfSeed.find(rechits_view[i].detid());
-    if (seed != rechitOfSeed.end() and seed->second < 0) {
-      seed->second = i;
-    }
+    rechitOfDetId.emplace(rechits_view[i].detid(), i);
   }
 
   //prepare sums
@@ -142,8 +134,8 @@ void HGCalLayerClusterDQM::analyze(const edm::Event& iEvent, const edm::EventSet
     const float x = position.x();
     const float y = position.y();
     const float z = position.z();
-    const auto seed = rechitOfSeed.find(LCs_view.indexes()[i].seedID());
-    if (seed == rechitOfSeed.end() or seed->second < 0)
+    const auto seed = rechitOfDetId.find(LCs_view.indexes()[i].seedID());
+    if (seed == rechitOfDetId.end())
       continue;
     const auto& rechit = rechits_view[seed->second];
     const int layer = rechit.layer();
