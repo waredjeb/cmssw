@@ -39,6 +39,7 @@ Date: 02/2026
 #include "FWCore/MessageLogger/interface/MessageLogger.h"
 #include "FWCore/Utilities/interface/FileInPath.h"
 #include "PhysicsTools/ONNXRuntime/interface/ONNXRuntime.h"
+#include "CondFormats/MLObjects/interface/MLMetadataWrapper.h"
 
 #include "DataFormats/HGCalReco/interface/TICLLayerTile.h"
 #include "DataFormats/HGCalReco/interface/Trackster.h"
@@ -51,6 +52,8 @@ TracksterLinkingbySuperClusteringDNN::TracksterLinkingbySuperClusteringDNN(const
                                                                            cms::Ort::ONNXRuntime const* onnxRuntime)
     : TracksterLinkingAlgoBase(ps, iC, onnxRuntime),
       dnnInputs_(makeSuperclusteringDNNInputFromString(ps.getParameter<std::string>("dnnInputsVersion"))),
+      inputNames_({"input"}),
+      mlModel_(ps.getParameter<std::string>("mlModel")),
       inferenceBatchSize_(ps.getParameter<unsigned int>("inferenceBatchSize")),
       nnWorkingPoint_(ps.getParameter<float>("nnWorkingPoint")),
       deltaEtaWindow_(ps.getParameter<float>("deltaEtaWindow")),
@@ -64,24 +67,76 @@ TracksterLinkingbySuperClusteringDNN::TracksterLinkingbySuperClusteringDNN(const
       tracksterPIDCategoriesToFilter_(ps.getParameter<std::vector<int>>("tracksterPIDCategoriesToFilter")),
       PIDThreshold_(ps.getParameter<float>("PIDThreshold")),
       emissionPIDThreshold_(ps.getParameter<float>("emissionPIDThreshold")) {
-  const auto model = ps.getParameter<std::string>("onnxModelPath");
-  if (model.empty()) {
+  if (!filterByTracksterPID_ && emissionPIDThreshold_ != 0.f)
     throw cms::Exception("Configuration")
-        << "TracksterLinkingbySuperClusteringDNN requires a non-empty 'onnxModelPath'.";
+        << "TracksterLinkingbySuperClusteringDNN: emissionPIDThreshold applies only with filterByTracksterPID";
+  const auto model = ps.getParameter<std::string>("onnxModelPath");
+  if (model.empty() == mlModel_.empty()) {
+    throw cms::Exception("Configuration") << "TracksterLinkingbySuperClusteringDNN requires either 'onnxModelPath' "
+                                             "or 'mlModel' (a model of the ML model registry), not both.";
+  }
+  if (!mlModel_.empty()) {
+    // session, working point and input class come from the model's record (setModel)
+    if (nnWorkingPoint_ >= 0.f || ps.getParameter<std::string>("dnnInputsVersion") != "v3")
+      throw cms::Exception("Configuration")
+          << "TracksterLinkingbySuperClusteringDNN with mlModel '" << mlModel_
+          << "': the working point and the inputs version come from the model's record; do not set "
+             "'nnWorkingPoint' or 'dnnInputsVersion'.";
+    dnnInputs_.reset();
+    return;
+  }
+  if (nnWorkingPoint_ < 0.f) {
+    throw cms::Exception("Configuration") << "TracksterLinkingbySuperClusteringDNN requires 'nnWorkingPoint'.";
   }
   if (!onnxRuntime_) {
     throw cms::Exception("Configuration")
         << "TracksterLinkingbySuperClusteringDNN could not retrieve an ONNX session for 'onnxModelPath' = " << model;
   }
-  if (!filterByTracksterPID_ && emissionPIDThreshold_ != 0.f)
-    throw cms::Exception("Configuration")
-        << "TracksterLinkingbySuperClusteringDNN: emissionPIDThreshold applies only with filterByTracksterPID";
 }
 
 void TracksterLinkingbySuperClusteringDNN::initialize(const HGCalDDDConstants* hgcons,
                                                       const ticlgeom::Tools rhtools,
                                                       const edm::ESHandle<MagneticField> bfieldH,
                                                       const edm::ESHandle<Propagator> propH) {}
+
+void TracksterLinkingbySuperClusteringDNN::setModel(MLMetadataWrapper const& model) {
+  auto fail = [&]() {
+    cms::Exception error("Configuration");
+    error << "TracksterLinkingbySuperClusteringDNN, model " << model.description() << " (" << model.record_path()
+          << "): ";
+    return error;
+  };
+  if (model.inputs().size() != 1)
+    throw fail() << model.inputs().size() << " input tensors, expected 1";
+  auto const& input = model.inputs().front();
+
+  // the input class of the record, e.g. SuperclusteringDNNInputV3 -> "v3"
+  const std::string prefix = "SuperclusteringDNNInput";
+  const std::string version = input.computedBy.rfind(prefix, 0) == 0 ? input.computedBy.substr(prefix.size()) : "";
+  if (version != "V1" && version != "V2" && version != "V3")
+    throw fail() << "inputs computed by '" << input.computedBy
+                 << "', expected SuperclusteringDNNInputV1, SuperclusteringDNNInputV2 or SuperclusteringDNNInputV3";
+  auto inputs = makeSuperclusteringDNNInputFromString("v" + version.substr(1));
+
+  // the features of the record must be those of the class, in order
+  if (inputs->featureNames() != input.features) {
+    auto error = fail();
+    error << "the features of the record are not those of " << input.computedBy << ".\n  record:";
+    for (auto const& name : input.features)
+      error << " " << name;
+    error << "\n  " << input.computedBy << ":";
+    for (auto const& name : inputs->featureNames())
+      error << " " << name;
+    throw error;
+  }
+
+  dnnInputs_ = std::move(inputs);
+  inputNames_ = {input.name};
+  nnWorkingPoint_ = static_cast<float>(model.parameter("working_point"));
+  onnxRuntime_ = &model.onnxRuntime();
+  LogDebug("TracksterLinkingbySuperClusteringDNN")
+      << "model " << model.description() << ", inputs " << input.computedBy << ", working point " << nnWorkingPoint_;
+}
 
 /** 
  * Check if trackster passes cut on explained variance ratio. The DNN is trained only on pairs where both seed and candidate pass this cut
@@ -146,6 +201,10 @@ void TracksterLinkingbySuperClusteringDNN::linkTracksters(
     return cached == 1;
   };
 
+  if (!onnxRuntime_ || !dnnInputs_) {
+    throw cms::Exception("LogicError") << "TracksterLinkingbySuperClusteringDNN: no model for mlModel '" << mlModel_
+                                       << "' (setModel not called)";
+  }
   const auto featuresPerPair = static_cast<unsigned int>(dnnInputs_->featureCount());
   const auto maxPairsPerBatch = static_cast<unsigned int>(inferenceBatchSize_) / featuresPerPair;
 
@@ -165,8 +224,6 @@ void TracksterLinkingbySuperClusteringDNN::linkTracksters(
   cms::Ort::FloatArrays inputs_for_onnx(1);
   cms::Ort::FloatArrays outputs_for_onnx;
   std::vector<std::vector<int64_t>> input_shapes(1, std::vector<int64_t>(2, 0));
-
-  static const std::vector<std::string> kInputNames = {"input"};
 
   std::array<TICLLayerTile, 2> tracksterTilesBothEndcaps_pt;
   for (unsigned int i_pt = 0; i_pt < tracksterCount; ++i_pt) {
@@ -222,7 +279,7 @@ void TracksterLinkingbySuperClusteringDNN::linkTracksters(
 
     outputs_for_onnx.clear();
     onnxRuntime_->runInto(
-        kInputNames, inputs_for_onnx, input_shapes, {}, outputs_for_onnx, {}, static_cast<int64_t>(pairsInBatch));
+        inputNames_, inputs_for_onnx, input_shapes, {}, outputs_for_onnx, {}, static_cast<int64_t>(pairsInBatch));
 
     if (outputs_for_onnx.empty()) {
       throw cms::Exception("RuntimeError") << "ONNX model returned no outputs.";
@@ -337,7 +394,11 @@ void TracksterLinkingbySuperClusteringDNN::linkTracksters(
 
 void TracksterLinkingbySuperClusteringDNN::fillPSetDescription(edm::ParameterSetDescription& desc) {
   TracksterLinkingAlgoBase::fillPSetDescription(desc);  // adds algo_verbosity
-  desc.add<std::string>("onnxModelPath")->setComment("Path to DNN (as ONNX model), empty disables loading");
+  desc.add<std::string>("onnxModelPath", "")->setComment("Path to DNN (as ONNX model); or mlModel");
+  desc.add<std::string>("mlModel", "")
+      ->setComment(
+          "Label of the DNN in the ML model registry (MLMetadataWrapperRcd): its record gives the session, the working "
+          "point and the inputs version; or onnxModelPath");
   desc.ifValue(edm::ParameterDescription<std::string>("dnnInputsVersion", "v3", true),
                edm::allowedValues<std::string>("v1", "v2", "v3"))
       ->setComment(
@@ -347,8 +408,10 @@ void TracksterLinkingbySuperClusteringDNN::fillPSetDescription(edm::ParameterSet
           "Size of inference batches fed to DNN. Increasing it should produce faster inference but higher memory "
           "usage. "
           "Has no physics impact.");
-  desc.add<float>("nnWorkingPoint")
-      ->setComment("Working point of DNN (in [0, 1]). DNN score above WP will attempt to supercluster.");
+  desc.add<float>("nnWorkingPoint", -1.)
+      ->setComment(
+          "Working point of DNN (in [0, 1]). DNN score above WP will attempt to supercluster. Required with "
+          "onnxModelPath; with mlModel it comes from the model's record.");
   desc.add<float>("deltaEtaWindow", 0.1)
       ->setComment(
           "Size of delta eta window to consider for superclustering. Seed-candidate pairs outside this window "

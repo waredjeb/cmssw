@@ -12,6 +12,7 @@
 #include "DataFormats/HGCalReco/interface/TICLSeedingRegion.h"
 #include "FWCore/ParameterSet/interface/ParameterSet.h"
 #include "FWCore/ParameterSet/interface/ParameterSetDescription.h"
+#include "FWCore/Utilities/interface/Exception.h"
 #include "FWCore/Framework/interface/Event.h"
 #include "FWCore/Framework/interface/EventSetup.h"
 #include "DataFormats/Common/interface/ValueMap.h"
@@ -33,6 +34,8 @@ namespace cms {
     class ONNXRuntime;
   }
 }  // namespace cms
+
+class MLMetadataWrapper;
 
 namespace ticl {
   class TracksterLinkingAlgoBase {
@@ -73,6 +76,13 @@ namespace ticl {
 
     // To be called by TracksterLinksProducer at the start of TracksterLinksProducer::produce. Subclasses can use this to store Event and EventSetup
     virtual void setEvent(edm::Event& iEvent, edm::EventSetup const& iEventSetup) {}
+
+    // Called by TracksterLinksProducer at the start of every run when the plugin's configuration names a model
+    // of the ML model registry (string parameter mlModel, the model's label): the model to use in this run, valid
+    // until the next call. Plugins that take a model this way override it.
+    virtual void setModel(MLMetadataWrapper const& model) {
+      throw cms::Exception("Configuration") << "This TICL linking plugin cannot take a model of the ML model registry";
+    }
 
     static void fillPSetDescription(edm::ParameterSetDescription& desc) { desc.add<int>("algo_verbosity", 0); };
 

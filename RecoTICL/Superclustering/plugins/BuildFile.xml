@@ -1,4 +1,5 @@
 <use name="CondFormats/DataRecord"/>
+<use name="CondFormats/MLObjects"/>
 <use name="CondFormats/EcalObjects"/>
 <use name="DataFormats/EgammaReco"/>
 <use name="DataFormats/HGCalReco"/>

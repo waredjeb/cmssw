@@ -50,6 +50,9 @@ namespace ticl {
                     const edm::ESHandle<MagneticField> bfieldH,
                     const edm::ESHandle<Propagator> propH) override;
 
+    // the model of the ML model registry (linkingPSet.mlModel): session, working point and input class
+    void setModel(MLMetadataWrapper const& model) override;
+
   private:
     bool checkExplainedVarianceRatioCut(ticl::Trackster const& ts) const;
     float emProbability(const Trackster& ts) const;
@@ -59,6 +62,8 @@ namespace ticl {
 
     // --- Configuration
     std::unique_ptr<AbstractSuperclusteringDNNInput> dnnInputs_;
+    std::vector<std::string> inputNames_;  // the ONNX input of the features
+    const std::string mlModel_;            // label of the model in the registry; empty: onnxModelPath
     unsigned int inferenceBatchSize_;
     float nnWorkingPoint_;
     float deltaEtaWindow_;

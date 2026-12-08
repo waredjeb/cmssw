@@ -15,6 +15,8 @@
 #include "FWCore/Framework/interface/ConsumesCollector.h"
 #include "FWCore/Utilities/interface/Exception.h"
 #include "RecoTICL/Inference/interface/TICLONNXGlobalCache.h"
+#include "CondFormats/DataRecord/interface/MLMetadataWrapperRcd.h"
+#include "CondFormats/MLObjects/interface/MLMetadataWrapper.h"
 
 #include "DataFormats/Common/interface/OrphanHandle.h"
 
@@ -86,6 +88,8 @@ private:
   const HGCalDDDConstants *hgcons_;
   ticlgeom::Tools rhtools_;
   edm::ESGetToken<HGCalDDDConstants, IdealGeometryRecord> hdc_token_;
+  // the model of the ML model registry named by linkingPSet.mlModel (none: not used)
+  edm::ESGetToken<MLMetadataWrapper, MLMetadataWrapperRcd> mlModel_token_;
 };
 
 TracksterLinksProducer::TracksterLinksProducer(const edm::ParameterSet &ps, const ticl::TICLONNXGlobalCache *cache)
@@ -126,6 +130,11 @@ TracksterLinksProducer::TracksterLinksProducer(const edm::ParameterSet &ps, cons
   if (linkingPSet.existsAs<std::string>("onnxModelPath", true)) {
     auto const model = linkingPSet.getParameter<std::string>("onnxModelPath");
     linkingSession = cache ? cache->getByModelPathString(model) : nullptr;
+  }
+  // a model of the ML model registry: given to the plugin at every run (beginRun)
+  if (linkingPSet.existsAs<std::string>("mlModel", true) && !linkingPSet.getParameter<std::string>("mlModel").empty()) {
+    mlModel_token_ = esConsumes<MLMetadataWrapper, MLMetadataWrapperRcd, edm::Transition::BeginRun>(
+        edm::ESInputTag("", linkingPSet.getParameter<std::string>("mlModel")));
   }
 
   linkingAlgo_ =
@@ -176,6 +185,9 @@ void TracksterLinksProducer::beginRun(edm::Run const &iEvent, edm::EventSetup co
   edm::ESHandle<Propagator> propagator = es.getHandle(propagator_token_);
 
   linkingAlgo_->initialize(hgcons_, rhtools_, bfield, propagator);
+  if (mlModel_token_.isInitialized()) {
+    linkingAlgo_->setModel(es.getData(mlModel_token_));
+  }
 };
 
 void TracksterLinksProducer::dumpTrackster(const Trackster &t) const {
