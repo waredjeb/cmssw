@@ -1,0 +1,9 @@
+<library file="MLMetadataTestAnalyzer.cc" name="CondToolsMLObjectsTestAnalyzer">
+  <flags EDM_PLUGIN="1"/>
+  <use name="CondFormats/DataRecord"/>
+  <use name="CondFormats/MLObjects"/>
+  <use name="FWCore/Framework"/>
+  <use name="FWCore/MessageLogger"/>
+  <use name="FWCore/ParameterSet"/>
+  <use name="PhysicsTools/ONNXRuntime"/>
+</library>
